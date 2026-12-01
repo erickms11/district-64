@@ -72,6 +72,7 @@ export const bgMusic = new BackgroundMusic()
 
 class SoundManager {
   private muted: boolean = true
+  private cannonAudio: HTMLAudioElement | null = null
 
   public setMuted(muted: boolean) {
     this.muted = muted
@@ -84,7 +85,17 @@ class SoundManager {
   public playMove() {}
   public playCapture() {}
   public playCheck() {}
-  public playFallenCannon() {}
+  public playFallenCannon() {
+    if (typeof window === 'undefined') return
+    if (!this.cannonAudio) {
+      const baseUrl = import.meta.env.BASE_URL || '/'
+      const cannonPath = `${baseUrl.endsWith('/') ? baseUrl : baseUrl + '/'}cannon.mp3`
+      this.cannonAudio = new Audio(cannonPath)
+      this.cannonAudio.volume = 0.7
+    }
+    this.cannonAudio.currentTime = 0
+    this.cannonAudio.play().catch(() => {})
+  }
 }
 
 export const soundManager = new SoundManager()

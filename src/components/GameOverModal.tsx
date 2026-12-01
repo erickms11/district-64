@@ -28,7 +28,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const isTimeout = reason === 'timeout'
 
   useEffect(() => {
-    soundManager.playFallenCannon()
+    if (!isWinner && !isDraw) {
+      soundManager.playFallenCannon()
+    }
     if (isWinner && !isDraw) {
       confetti({
         particleCount: 110,
