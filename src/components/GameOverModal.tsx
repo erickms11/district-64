@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 import confetti from 'canvas-confetti'
 import type { Color } from '../types'
+import type { AchievementDefinition } from '../utils/achievements'
 import { soundManager } from '../utils/audio'
 import { Trophy, Skull, RotateCcw, Home, Timer } from 'lucide-react'
 
@@ -10,6 +11,7 @@ interface GameOverModalProps {
   playerColor: Color
   isOnline: boolean
   ratingChange?: { delta: number; newRating: number } | null
+  unlockedAchievement?: AchievementDefinition | null
   onRestart: () => void
   onExit: () => void
 }
@@ -20,6 +22,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   playerColor,
   isOnline,
   ratingChange,
+  unlockedAchievement,
   onRestart,
   onExit
 }) => {
@@ -112,6 +115,21 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             <span className="font-bold text-amber-300 font-mono">
               {ratingChange.newRating} ELO
             </span>
+          </div>
+        )}
+
+        {/* Conquista Recém-Desbloqueada */}
+        {unlockedAchievement && (
+          <div className="my-2 px-3 py-2 bg-amber-950/40 border border-amber-500/40 rounded-xl flex items-center gap-2.5 text-left animate-fade-in">
+            <span className="text-lg shrink-0">{unlockedAchievement.badge}</span>
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider text-amber-400 font-bold font-cinzel leading-tight">
+                Conquista Desbloqueada
+              </p>
+              <p className="text-xs font-bold text-amber-100 truncate">
+                {unlockedAchievement.title}
+              </p>
+            </div>
           </div>
         )}
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import QRCode from 'qrcode'
 import type { CpuDifficulty, Color, TimeControl } from '../types'
 import { loadPlayerStats, type PlayerStats } from '../utils/stats'
+import { ACHIEVEMENTS, getUnlockedAchievementsCount } from '../utils/achievements'
 import { DistrictSeal } from './DistrictSeal'
 import {
   Swords,
@@ -17,7 +18,8 @@ import {
   QrCode,
   Settings2,
   Volume2,
-  VolumeX
+  VolumeX,
+  Award
 } from 'lucide-react'
 
 interface LobbyProps {
@@ -27,6 +29,7 @@ interface LobbyProps {
   onStartLocal: () => void
   onStartCpu: () => void
   onOpenSettings: () => void
+  onOpenAchievements: () => void
   playerStats?: PlayerStats
   isMusicMuted?: boolean
   onToggleMusic?: () => void
@@ -45,6 +48,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onStartLocal,
   onStartCpu,
   onOpenSettings,
+  onOpenAchievements,
   playerStats,
   isMusicMuted = false,
   onToggleMusic,
@@ -135,6 +139,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   const winRate =
     stats.totalGames > 0 ? Math.round((stats.wins / stats.totalGames) * 100) : 0
+  const unlockedAchievements = getUnlockedAchievementsCount(stats)
 
   return (
     <div className="w-full max-w-sm flex flex-col items-center px-4 py-4 select-none">
@@ -157,6 +162,14 @@ export const Lobby: React.FC<LobbyProps> = ({
               )}
             </button>
           )}
+          <button
+            onClick={onOpenAchievements}
+            className="p-1.5 rounded-xl bg-[#0e1017] hover:bg-[#181c2b] text-amber-300 border border-amber-900/40 shadow-sm transition"
+            title={`Conquistas da Arena (${unlockedAchievements}/${ACHIEVEMENTS.length})`}
+            aria-label="Conquistas da Arena"
+          >
+            <Award className="w-3.5 h-3.5 text-amber-400" />
+          </button>
           <button
             onClick={onOpenSettings}
             className="p-1.5 px-2.5 rounded-xl bg-[#0e1017] hover:bg-[#181c2b] text-amber-300 border border-amber-900/40 shadow-sm flex items-center gap-1.5 text-xs font-cinzel transition"

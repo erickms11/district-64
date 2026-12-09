@@ -5,6 +5,7 @@ import type { GameMode, Color, GameStatus, PeerMessage, CpuDifficulty, TimeContr
 import { evaluateGameStatus, computeCapturedPieces } from './utils/chess'
 import { getBestCpuMove } from './utils/ai'
 import { recordMatchResult, resetPlayerStats, loadPlayerStats, setPlayerName, CPU_RATINGS } from './utils/stats'
+import { getNewlyUnlockedAchievement, type AchievementDefinition } from './utils/achievements'
 import { peerService } from './services/peerService'
 import type { ConnectionState } from './services/peerService'
 import { haptics } from './utils/haptics'
@@ -17,10 +18,11 @@ import { PromotionModal } from './components/PromotionModal'
 import { GameOverModal } from './components/GameOverModal'
 import { SettingsModal } from './components/SettingsModal'
 import { PlayerNameModal } from './components/PlayerNameModal'
+import { AchievementsPage } from './components/AchievementsPage'
 
 export const App: React.FC = () => {
   // Navigation / Mode
-  const [view, setView] = useState<'lobby' | 'game'>('lobby')
+  const [view, setView] = useState<'lobby' | 'game' | 'achievements'>('lobby')
   const [gameMode, setGameMode] = useState<GameMode>('local')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMusicMuted, setIsMusicMuted] = useState(() => bgMusic.getIsMuted())
@@ -32,6 +34,7 @@ export const App: React.FC = () => {
     return !current.name || current.name.trim().length === 0
   })
   const [lastMatchElo, setLastMatchElo] = useState<{ delta: number; newRating: number } | null>(null)
+  const [unlockedAchievement, setUnlockedAchievement] = useState<AchievementDefinition | null>(null)
 
   // Inicializa música de fundo no carregamento
   useEffect(() => {
@@ -194,6 +197,13 @@ export const App: React.FC = () => {
       const result = recordMatchResult(outcome, opponentRating)
       setPlayerStats(result.stats)
       setLastMatchElo({ delta: result.delta, newRating: result.newRating })
+      if (outcome === 'win') {
+        setUnlockedAchievement(
+          getNewlyUnlockedAchievement(result.stats.wins - 1, result.stats.wins)
+        )
+      } else {
+        setUnlockedAchievement(null)
+      }
     }
   }, [gameStatus.isOver, gameStatus.winner, gameMode, playerColor, cpuDifficulty])
 
@@ -403,6 +413,7 @@ export const App: React.FC = () => {
   const handleStartCpu = () => {
     hasRecordedStats.current = false
     setLastMatchElo(null)
+    setUnlockedAchievement(null)
     isCpuThinking.current = false
     setIsCpuPlaying(false)
     setGameMode('cpu')
@@ -421,6 +432,7 @@ export const App: React.FC = () => {
   const handleStartLocal = () => {
     hasRecordedStats.current = false
     setLastMatchElo(null)
+    setUnlockedAchievement(null)
     isCpuThinking.current = false
     setIsCpuPlaying(false)
     setGameMode('local')
@@ -439,6 +451,7 @@ export const App: React.FC = () => {
   const handleRestart = () => {
     hasRecordedStats.current = false
     setLastMatchElo(null)
+    setUnlockedAchievement(null)
     isCpuThinking.current = false
     setIsCpuPlaying(false)
     setShowCheckAlert(false)
@@ -458,6 +471,7 @@ export const App: React.FC = () => {
   const handleExit = () => {
     hasRecordedStats.current = false
     setLastMatchElo(null)
+    setUnlockedAchievement(null)
     isCpuThinking.current = false
     setIsCpuPlaying(false)
     setShowCheckAlert(false)
@@ -581,6 +595,7 @@ export const App: React.FC = () => {
           onStartLocal={handleStartLocal}
           onStartCpu={handleStartCpu}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenAchievements={() => setView('achievements')}
           isMusicMuted={isMusicMuted}
           onToggleMusic={handleToggleMusic}
           timeControl={timeControl}
@@ -590,6 +605,11 @@ export const App: React.FC = () => {
           connectionStatus={connectionStatus}
           isWaiting={connectionState === 'waiting'}
           playerStats={playerStats}
+        />
+      ) : view === 'achievements' ? (
+        <AchievementsPage
+          stats={playerStats}
+          onBack={() => setView('lobby')}
         />
       ) : (
         <div className="w-full flex-1 flex flex-col items-center justify-between max-w-md py-1">
@@ -667,6 +687,7 @@ export const App: React.FC = () => {
               playerColor={playerColor}
               isOnline={gameMode !== 'local'}
               ratingChange={lastMatchElo}
+              unlockedAchievement={unlockedAchievement}
               onRestart={handleRestart}
               onExit={handleExit}
             />
