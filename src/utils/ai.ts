@@ -132,20 +132,33 @@ function evaluateBoard(chess: Chess): number {
   return score
 }
 
+class SearchTimeoutError extends Error {}
+
+interface SearchContext {
+  deadline: number
+  nodes: number
+}
+
 function minimax(
   chess: Chess,
   depth: number,
   alpha: number,
   beta: number,
-  isMaximizing: boolean
+  isMaximizing: boolean,
+  ctx: SearchContext
 ): number {
-  // Evaluation of terminal game states
-  if (chess.isGameOver()) {
-    if (chess.isCheckmate()) {
+  ctx.nodes++
+  if ((ctx.nodes & 255) === 0 && performance.now() > ctx.deadline) {
+    throw new SearchTimeoutError()
+  }
+
+  const moves = chess.moves({ verbose: true })
+  if (moves.length === 0) {
+    if (chess.inCheck()) {
       // The side to move is in checkmate
       return chess.turn() === 'w' ? -100000 - depth * 100 : 100000 + depth * 100
     }
-    // Draw by stalemate, repetition, or 50 moves
+    // Stalemate
     return 0
   }
 
@@ -153,7 +166,6 @@ function minimax(
     return evaluateBoard(chess)
   }
 
-  const moves = chess.moves({ verbose: true })
   // Move ordering: sort captures and promotions first for faster alpha-beta cutoffs
   moves.sort((a, b) => {
     let scoreA = a.captured ? PIECE_VALUES[a.captured] : 0
@@ -167,7 +179,7 @@ function minimax(
     let maxEval = -Infinity
     for (const move of moves) {
       chess.move(move)
-      const evaluation = minimax(chess, depth - 1, alpha, beta, false)
+      const evaluation = minimax(chess, depth - 1, alpha, beta, false, ctx)
       chess.undo()
       maxEval = Math.max(maxEval, evaluation)
       alpha = Math.max(alpha, evaluation)
@@ -178,7 +190,7 @@ function minimax(
     let minEval = Infinity
     for (const move of moves) {
       chess.move(move)
-      const evaluation = minimax(chess, depth - 1, alpha, beta, true)
+      const evaluation = minimax(chess, depth - 1, alpha, beta, true, ctx)
       chess.undo()
       minEval = Math.min(minEval, evaluation)
       beta = Math.min(beta, evaluation)
@@ -215,24 +227,16 @@ export function getBestCpuMove(chess: Chess, difficulty: CpuDifficulty): Move | 
 
   const isMaximizing = game.turn() === 'w'
 
-  // Profundidade minimax baseada na dificuldade
-  let depth = 1
-  if (difficulty === 'expert') {
-    // Expert (Snow): depth 4 no meio/final, depth 3 com muitas peças para resposta fluida
-    depth = moves.length > 30 ? 3 : 4
-  } else if (difficulty === 'hard') {
-    depth = 3
-  } else if (difficulty === 'medium') {
-    depth = 2
-  } else {
-    depth = 1
-  }
+  // Profundidade máxima minimax e orçamento de tempo baseada na dificuldade
+  const maxDepth = difficulty === 'expert' ? 4 : difficulty === 'hard' ? 3 : difficulty === 'medium' ? 2 : 1
+  const timeBudgetMs = difficulty === 'expert' ? 1800 : difficulty === 'hard' ? 1000 : 600
+  const deadline = performance.now() + timeBudgetMs
 
   // Extract CPU's own last move (2 half-moves ago in history) to detect and penalize immediate shuffling
   const history = game.history({ verbose: true })
   const lastCpuMove = history.length >= 2 ? history[history.length - 2] : null
 
-  // Sort candidate moves
+  // Sort candidate moves initially
   moves.sort((a, b) => {
     let scoreA = a.captured ? PIECE_VALUES[a.captured] : 0
     let scoreB = b.captured ? PIECE_VALUES[b.captured] : 0
@@ -241,40 +245,63 @@ export function getBestCpuMove(chess: Chess, difficulty: CpuDifficulty): Move | 
     return scoreB - scoreA
   })
 
-  const scoredMoves: { move: Move; score: number }[] = []
+  let bestScoredMoves: { move: Move; score: number }[] = []
+  let orderedMoves = [...moves]
 
-  for (const move of moves) {
-    game.move(move)
-    let score = minimax(game, depth - 1, -Infinity, Infinity, !isMaximizing)
-
-    // Threefold repetition guard: heavily penalize triggering a repetition draw if not in a losing state
-    if (game.isThreefoldRepetition() || game.isDraw()) {
-      if (isMaximizing) {
-        score -= 900
-      } else {
-        score += 900
-      }
+  for (let d = 1; d <= maxDepth; d++) {
+    const currentScoredMoves: { move: Move; score: number }[] = []
+    const ctx: SearchContext = {
+      // Garante que profundidade 1 sempre conclua antes de checar timeout
+      deadline: d === 1 ? Infinity : deadline,
+      nodes: 0
     }
 
-    // Anti-shuffle penalty: penalize immediately undoing the previous move without capturing or checking
-    if (lastCpuMove && move.from === lastCpuMove.to && move.to === lastCpuMove.from) {
-      if (!move.captured && !game.inCheck()) {
-        if (isMaximizing) {
-          score -= 300
-        } else {
-          score += 300
+    try {
+      for (const move of orderedMoves) {
+        game.move(move)
+        let score = minimax(game, d - 1, -Infinity, Infinity, !isMaximizing, ctx)
+
+        // Threefold repetition guard: heavily penalize triggering a repetition draw if not in a losing state
+        if (game.isThreefoldRepetition() || game.isDraw()) {
+          if (isMaximizing) {
+            score -= 900
+          } else {
+            score += 900
+          }
         }
-      }
-    }
 
-    game.undo()
-    scoredMoves.push({ move, score })
+        // Anti-shuffle penalty: penalize immediately undoing the previous move without capturing or checking
+        if (lastCpuMove && move.from === lastCpuMove.to && move.to === lastCpuMove.from) {
+          if (!move.captured && !game.inCheck()) {
+            if (isMaximizing) {
+              score -= 300
+            } else {
+              score += 300
+            }
+          }
+        }
+
+        game.undo()
+        currentScoredMoves.push({ move, score })
+      }
+
+      currentScoredMoves.sort((a, b) => (isMaximizing ? b.score - a.score : a.score - b.score))
+      bestScoredMoves = currentScoredMoves
+      orderedMoves = currentScoredMoves.map((sm) => sm.move)
+
+      // Se já encontrou um mate forçado nesta profundidade, não precisa buscar mais fundo
+      if (Math.abs(bestScoredMoves[0].score) >= 90000) break
+      if (performance.now() >= deadline) break
+    } catch (err) {
+      if (err instanceof SearchTimeoutError) {
+        break
+      }
+      throw err
+    }
   }
 
+  const scoredMoves = bestScoredMoves
   if (scoredMoves.length === 0) return moves[0]
-
-  // Sort by score according to turn
-  scoredMoves.sort((a, b) => (isMaximizing ? b.score - a.score : a.score - b.score))
 
   const bestScore = scoredMoves[0].score
 
